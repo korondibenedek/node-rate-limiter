@@ -104,3 +104,9 @@ dist
 .tern-port
 
 .DS_Store
+
+.vscode/
+
+package-lock.json
+
+yarn.lock
