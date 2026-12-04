@@ -1,4 +1,5 @@
 import { performance } from "just-performance";
+import { InputValidation } from "./M1";
 
 // generate timestamp or delta
 // see http://nodejs.org/api/process.html#process_process_hrtime
@@ -25,5 +26,6 @@ export function getMilliseconds(): number {
 
 // Wait for a specified number of milliseconds before fulfilling the returned promise.
 export function wait(ms: number): Promise<void> {
+  InputValidation(ms);
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
