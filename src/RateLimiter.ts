@@ -1,4 +1,5 @@
 import { getMilliseconds, wait } from "./clock";
+import { InputValidation } from "./M1";
 import { Interval, TokenBucket } from "./TokenBucket";
 
 export type RateLimiterOpts = {
@@ -18,6 +19,7 @@ export class RateLimiter {
   fireImmediately: boolean;
 
   constructor({ tokensPerInterval, interval, fireImmediately }: RateLimiterOpts) {
+    InputValidation(tokensPerInterval);
     this.tokenBucket = new TokenBucket({
       bucketSize: tokensPerInterval,
       tokensPerInterval,
@@ -41,6 +43,7 @@ export class RateLimiter {
    * @returns A promise for the remainingTokens count.
    */
   async removeTokens(count: number): Promise<number> {
+    InputValidation(count);
     // Make sure the request isn't for more than we can handle
     if (count > this.tokenBucket.bucketSize) {
       throw new Error(
@@ -85,6 +88,7 @@ export class RateLimiter {
    * @returns True if the tokens were successfully removed, otherwise false.
    */
   tryRemoveTokens(count: number): boolean {
+    InputValidation(count);
     // Make sure the request isn't for more than we can handle
     if (count > this.tokenBucket.bucketSize) {
       return false;

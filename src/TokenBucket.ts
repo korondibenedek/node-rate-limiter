@@ -1,4 +1,5 @@
 import { getMilliseconds, wait } from "./clock";
+import { InputValidation } from "./M1";
 
 export type Interval = number | "second" | "sec" | "minute" | "min" | "hour" | "hr" | "day";
 
@@ -22,6 +23,8 @@ export class TokenBucket {
   lastDrip: number;
 
   constructor({ bucketSize, tokensPerInterval, interval, parentBucket }: TokenBucketOpts) {
+    InputValidation(bucketSize);
+    InputValidation(tokensPerInterval);
     this.bucketSize = bucketSize;
     this.tokensPerInterval = tokensPerInterval;
 
@@ -62,6 +65,7 @@ export class TokenBucket {
    * @returns A promise for the remainingTokens count.
    */
   async removeTokens(count: number): Promise<number> {
+    InputValidation(count);
     // Is this an infinite size bucket?
     if (this.bucketSize === 0) {
       return Number.POSITIVE_INFINITY;
@@ -116,6 +120,7 @@ export class TokenBucket {
    * @returns True if the tokens were successfully removed, otherwise false.
    */
   tryRemoveTokens(count: number): boolean {
+    InputValidation(count);
     // Is this an infinite size bucket?
     if (!this.bucketSize) {
       return true;
