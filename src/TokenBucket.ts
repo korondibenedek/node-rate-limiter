@@ -170,4 +170,17 @@ export class TokenBucket {
     this.content = Math.min(this.content + dripAmount, this.bucketSize);
     return Math.floor(this.content) > Math.floor(prevContent);
   }
+
+  getWaitTimeMs(count: number){
+    InputValidation(count);
+    InputValidation(count);
+    if (count > this.bucketSize){
+      throw new RangeError("Can't fit this many tokens into a bucket.")
+    }
+    this.drip();
+    if (count <= this.content){
+      return 0;
+    }
+    return (count - this.content) * (this.interval/this.tokensPerInterval);
+  }
 }
