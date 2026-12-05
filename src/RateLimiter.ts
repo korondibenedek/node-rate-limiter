@@ -79,7 +79,8 @@ export class RateLimiter {
 
     // If we don't have enough tokens left in this interval, wait until the
     // next interval
-    if (count > this.tokenBucket.tokensPerInterval - this.tokensThisInterval) {
+    this.tokenBucket.drip();
+    if (count > this.tokenBucket.bucketSize - this.tokensThisInterval || this.fireImmediately && count > this.tokenBucket.content) {
       if (this.fireImmediately) {
         return -1;
       } else {
@@ -121,7 +122,7 @@ export class RateLimiter {
     }
 
     // If we don't have enough tokens left in this interval, return false
-    if (count > this.tokenBucket.tokensPerInterval - this.tokensThisInterval) return false;
+    if (count > this.tokenBucket.bucketSize - this.tokensThisInterval) return false;
 
     // Try to remove the requested number of tokens from the token bucket
     const removed = this.tokenBucket.tryRemoveTokens(count);
