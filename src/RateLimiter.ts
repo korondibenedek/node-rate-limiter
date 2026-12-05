@@ -6,6 +6,7 @@ export type RateLimiterOpts = {
   tokensPerInterval: number;
   interval: Interval;
   fireImmediately?: boolean;
+  maxBurst?: number;
 };
 
 /**
@@ -25,17 +26,25 @@ export class RateLimiter {
   curIntervalStart: number;
   tokensThisInterval: number;
   fireImmediately: boolean;
+  maxBurst?: number;
 
-  constructor({ tokensPerInterval, interval, fireImmediately }: RateLimiterOpts) {
+  constructor({ tokensPerInterval, interval, fireImmediately, maxBurst }: RateLimiterOpts) {
     InputValidation(tokensPerInterval);
+    const bucketSize : number = maxBurst ?? tokensPerInterval;
+    InputValidation(bucketSize);
+
+    if(bucketSize < tokensPerInterval){
+      throw RangeError("Max Burst (bucketsize) must be bigger than tokens per interval");
+    }
+
     this.tokenBucket = new TokenBucket({
-      bucketSize: tokensPerInterval,
+      bucketSize,
       tokensPerInterval,
       interval,
     });
 
     // Fill the token bucket to start
-    this.tokenBucket.content = tokensPerInterval;
+    this.tokenBucket.content = bucketSize;
 
     this.curIntervalStart = getMilliseconds();
     this.tokensThisInterval = 0;
