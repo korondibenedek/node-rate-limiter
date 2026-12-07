@@ -7,6 +7,12 @@ export type RateLimiterOpts = {
   fireImmediately?: boolean;
 };
 
+function assertValidNonNegativeNumber(value: number, name: string): void {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new RangeError(`${name} must be a non-negative finite number, received ${value}`);
+  }
+}
+
 /**
  * A generic rate limiter. Underneath the hood, this uses a token bucket plus
  * an additional check to limit how many tokens we can remove each interval.
@@ -26,6 +32,8 @@ export class RateLimiter {
   fireImmediately: boolean;
 
   constructor({ tokensPerInterval, interval, fireImmediately }: RateLimiterOpts) {
+    assertValidNonNegativeNumber(tokensPerInterval, "tokensPerInterval");
+
     this.tokenBucket = new TokenBucket({
       bucketSize: tokensPerInterval,
       tokensPerInterval,
@@ -49,6 +57,8 @@ export class RateLimiter {
    * @returns A promise for the remainingTokens count.
    */
   async removeTokens(count: number): Promise<number> {
+    assertValidNonNegativeNumber(count, "count");
+
     // Make sure the request isn't for more than we can handle
     if (count > this.tokenBucket.bucketSize) {
       throw new Error(
@@ -95,6 +105,8 @@ export class RateLimiter {
    *  false.
    */
   tryRemoveTokens(count: number): boolean {
+    assertValidNonNegativeNumber(count, "count");
+
     // Make sure the request isn't for more than we can handle
     if (count > this.tokenBucket.bucketSize) return false;
 
