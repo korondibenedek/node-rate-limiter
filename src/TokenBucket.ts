@@ -161,6 +161,40 @@ export class TokenBucket {
   }
 
   /**
+   * Returns the number of milliseconds needed before the requested number of
+   * tokens can be acquired from this bucket (and any parent buckets), or 0 if
+   * they are available immediately.
+   * @param count The number of tokens to acquire.
+   * @returns The wait time in milliseconds.
+   */
+  getWaitTimeMs(count: number): number {
+    assertNonNegativeFinite(count, "count");
+
+    // Is this an infinite size bucket?
+    if (this.bucketSize === 0) return 0;
+
+    // Make sure the bucket can hold the requested number of tokens
+    if (count > this.bucketSize) {
+      throw new RangeError(`Requested tokens ${count} exceeds bucket size ${this.bucketSize}`);
+    }
+
+    if (count === 0) return 0;
+
+    // Drip new tokens into this bucket
+    this.drip();
+
+    const selfWaitMs =
+      count <= this.content
+        ? 0
+        : Math.ceil((count - this.content) * (this.interval / this.tokensPerInterval));
+
+    const parentWaitMs =
+      this.parentBucket != undefined ? this.parentBucket.getWaitTimeMs(count) : 0;
+
+    return Math.max(selfWaitMs, parentWaitMs);
+  }
+
+  /**
    * Add any new tokens to the bucket since the last drip.
    * @returns {Boolean} True if new tokens were added, otherwise false.
    */
