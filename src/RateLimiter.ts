@@ -5,6 +5,7 @@ export type RateLimiterOpts = {
   tokensPerInterval: number;
   interval: Interval;
   fireImmediately?: boolean;
+  maxBurst?: number;
 };
 
 function assertNonNegativeFinite(value: number, name: string): void {
@@ -24,6 +25,8 @@ function assertNonNegativeFinite(value: number, name: string): void {
  *  one of the following strings: 'second', 'minute', 'hour', day'.
  * @param options.fireImmediately Whether or not the promise will resolve
  *  immediately when rate limiting is in effect (default is false).
+ * @param options.maxBurst Maximum number of tokens that can be accumulated
+ *  and removed in a single burst (default is tokensPerInterval).
  */
 export class RateLimiter {
   tokenBucket: TokenBucket;
@@ -31,17 +34,25 @@ export class RateLimiter {
   tokensThisInterval: number;
   fireImmediately: boolean;
 
-  constructor({ tokensPerInterval, interval, fireImmediately }: RateLimiterOpts) {
+  constructor({ tokensPerInterval, interval, fireImmediately, maxBurst }: RateLimiterOpts) {
     assertNonNegativeFinite(tokensPerInterval, "tokensPerInterval");
 
+    const bucketSize = maxBurst !== undefined ? maxBurst : tokensPerInterval;
+    assertNonNegativeFinite(bucketSize, "maxBurst");
+    if (bucketSize < tokensPerInterval) {
+      throw new RangeError(
+        `maxBurst must be greater than or equal to tokensPerInterval, got ${bucketSize} < ${tokensPerInterval}`
+      );
+    }
+
     this.tokenBucket = new TokenBucket({
-      bucketSize: tokensPerInterval,
+      bucketSize,
       tokensPerInterval,
       interval,
     });
 
     // Fill the token bucket to start
-    this.tokenBucket.content = tokensPerInterval;
+    this.tokenBucket.content = bucketSize;
 
     this.curIntervalStart = getMilliseconds();
     this.tokensThisInterval = 0;
@@ -77,7 +88,7 @@ export class RateLimiter {
 
     // If we don't have enough tokens left in this interval, wait until the
     // next interval
-    if (count > this.tokenBucket.tokensPerInterval - this.tokensThisInterval) {
+    if (count > this.tokenBucket.bucketSize - this.tokensThisInterval) {
       if (this.fireImmediately) {
         return -1;
       } else {
@@ -86,6 +97,13 @@ export class RateLimiter {
         const remainingTokens = await this.tokenBucket.removeTokens(count);
         this.tokensThisInterval += count;
         return remainingTokens;
+      }
+    }
+
+    if (this.fireImmediately && this.tokenBucket.bucketSize > 0) {
+      this.tokenBucket.drip();
+      if (count > this.tokenBucket.content) {
+        return -1;
       }
     }
 
@@ -120,7 +138,7 @@ export class RateLimiter {
     }
 
     // If we don't have enough tokens left in this interval, return false
-    if (count > this.tokenBucket.tokensPerInterval - this.tokensThisInterval) return false;
+    if (count > this.tokenBucket.bucketSize - this.tokensThisInterval) return false;
 
     // Try to remove the requested number of tokens from the token bucket
     const removed = this.tokenBucket.tryRemoveTokens(count);
