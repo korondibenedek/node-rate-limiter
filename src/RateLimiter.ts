@@ -148,4 +148,57 @@ export class RateLimiter {
     this.tokenBucket.drip();
     return this.tokenBucket.content;
   }
+
+  /**
+   * Returns the number of milliseconds to wait before the requested number of
+   * tokens can be acquired (0 if available now).
+   * @param count The number of tokens to acquire.
+   * @returns Wait time in milliseconds.
+   */
+  getWaitTimeMs(count: number): number {
+    assertNonNegativeFinite(count, "count");
+
+    if (count > this.tokenBucket.bucketSize) {
+      throw new RangeError(
+        `Requested tokens ${count} exceeds maximum burst ${this.tokenBucket.bucketSize}`
+      );
+    }
+
+    if (count === 0) {
+      return 0;
+    }
+
+    const now = getMilliseconds();
+
+    // Check interval constraint without mutating limiter state
+    let intervalWaitMs = 0;
+    const intervalElapsed =
+      now < this.curIntervalStart || now - this.curIntervalStart >= this.tokenBucket.interval;
+    const tokensThisInterval = intervalElapsed ? 0 : this.tokensThisInterval;
+
+    if (count > this.tokenBucket.bucketSize - tokensThisInterval) {
+      intervalWaitMs = Math.max(
+        0,
+        Math.ceil(this.curIntervalStart + this.tokenBucket.interval - now)
+      );
+    }
+
+    // Check token bucket constraint without mutating bucket state
+    let content: number;
+    if (this.tokenBucket.tokensPerInterval === 0) {
+      content = this.tokenBucket.bucketSize;
+    } else {
+      const deltaMS = Math.max(now - this.tokenBucket.lastDrip, 0);
+      const dripAmount = deltaMS * (this.tokenBucket.tokensPerInterval / this.tokenBucket.interval);
+      content = Math.min(this.tokenBucket.content + dripAmount, this.tokenBucket.bucketSize);
+    }
+
+    let bucketWaitMs = 0;
+    if (count > content) {
+      const msPerToken = this.tokenBucket.interval / this.tokenBucket.tokensPerInterval;
+      bucketWaitMs = Math.max(0, Math.ceil((count - content) * msPerToken));
+    }
+
+    return Math.max(intervalWaitMs, bucketWaitMs);
+  }
 }
