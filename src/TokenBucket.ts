@@ -2,6 +2,12 @@ import { getMilliseconds, wait } from "./clock";
 
 export type Interval = number | "second" | "sec" | "minute" | "min" | "hour" | "hr" | "day";
 
+function assertNonNegativeFinite(value: number, name: string): void {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new RangeError(`${name} must be a non-negative finite number, got ${value}`);
+  }
+}
+
 export type TokenBucketOpts = {
   bucketSize: number;
   tokensPerInterval: number;
@@ -32,6 +38,9 @@ export class TokenBucket {
   lastDrip: number;
 
   constructor({ bucketSize, tokensPerInterval, interval, parentBucket }: TokenBucketOpts) {
+    assertNonNegativeFinite(bucketSize, "bucketSize");
+    assertNonNegativeFinite(tokensPerInterval, "tokensPerInterval");
+
     this.bucketSize = bucketSize;
     this.tokensPerInterval = tokensPerInterval;
 
@@ -56,6 +65,9 @@ export class TokenBucket {
           throw new Error("Invalid interval " + interval);
       }
     } else {
+      if (!Number.isFinite(interval) || interval <= 0) {
+        throw new RangeError(`interval must be a positive finite number, got ${interval}`);
+      }
       this.interval = interval;
     }
 
@@ -72,6 +84,8 @@ export class TokenBucket {
    * @returns A promise for the remainingTokens count.
    */
   async removeTokens(count: number): Promise<number> {
+    assertNonNegativeFinite(count, "count");
+
     // Is this an infinite size bucket?
     if (this.bucketSize === 0) {
       return Number.POSITIVE_INFINITY;
@@ -124,6 +138,8 @@ export class TokenBucket {
    *  false.
    */
   tryRemoveTokens(count: number): boolean {
+    assertNonNegativeFinite(count, "count");
+
     // Is this an infinite size bucket?
     if (!this.bucketSize) return true;
 
