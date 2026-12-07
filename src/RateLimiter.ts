@@ -156,4 +156,42 @@ export class RateLimiter {
     this.tokenBucket.drip();
     return this.tokenBucket.content;
   }
+
+  /**
+   * Returns the number of milliseconds to wait before the requested number of
+   * tokens can be acquired (0 if available now).
+   * @param count The number of tokens to acquire.
+   * @returns The wait time in milliseconds.
+   */
+  getWaitTimeMs(count: number): number {
+    assertValidNonNegativeNumber(count, "count");
+
+    if (count > this.tokenBucket.bucketSize) {
+      throw new RangeError(
+        `Requested tokens ${count} exceeds maxBurst ${this.tokenBucket.bucketSize}`
+      );
+    }
+
+    if (count === 0) {
+      return 0;
+    }
+
+    const now = getMilliseconds();
+
+    let curIntervalStart = this.curIntervalStart;
+    let tokensThisInterval = this.tokensThisInterval;
+    if (now < curIntervalStart || now - curIntervalStart >= this.tokenBucket.interval) {
+      curIntervalStart = now;
+      tokensThisInterval = 0;
+    }
+
+    const intervalWaitMs =
+      count > this.tokenBucket.bucketSize - tokensThisInterval
+        ? Math.max(0, Math.ceil(curIntervalStart + this.tokenBucket.interval - now))
+        : 0;
+
+    const bucketWaitMs = this.tokenBucket.getWaitTimeMs(count);
+
+    return Math.max(intervalWaitMs, bucketWaitMs);
+  }
 }
