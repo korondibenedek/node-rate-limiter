@@ -144,6 +144,57 @@ export class RateLimiter {
   }
 
   /**
+   * Returns the number of milliseconds to wait until the requested number of
+   * tokens can be acquired, or 0 if they are available now.
+   * @param count The number of tokens to acquire.
+   * @returns Wait time in milliseconds.
+   */
+  getWaitTimeMs(count: number): number {
+    assertNonNegativeFinite("count", count);
+
+    // Make sure the request isn't for more than we can handle
+    if (count > this.tokenBucket.bucketSize) {
+      throw new RangeError(
+        `Requested tokens ${count} exceeds maximum burst ${this.tokenBucket.bucketSize}`
+      );
+    }
+
+    if (count === 0) {
+      return 0;
+    }
+
+    const now = getMilliseconds();
+
+    // Check if the current interval has elapsed
+    const intervalExpired =
+      now < this.curIntervalStart || now - this.curIntervalStart >= this.tokenBucket.interval;
+    const tokensThisInterval = intervalExpired ? 0 : this.tokensThisInterval;
+
+    let intervalWaitMs = 0;
+    if (count > this.tokenBucket.bucketSize - tokensThisInterval) {
+      intervalWaitMs = Math.ceil(this.curIntervalStart + this.tokenBucket.interval - now);
+    }
+
+    let bucketWaitMs = 0;
+    if (this.tokenBucket.tokensPerInterval > 0) {
+      const deltaMS = Math.max(now - this.tokenBucket.lastDrip, 0);
+      const dripAmount = deltaMS * (this.tokenBucket.tokensPerInterval / this.tokenBucket.interval);
+      const currentContent = Math.min(
+        this.tokenBucket.content + dripAmount,
+        this.tokenBucket.bucketSize
+      );
+      if (count > currentContent) {
+        bucketWaitMs = Math.ceil(
+          (count - currentContent) *
+            (this.tokenBucket.interval / this.tokenBucket.tokensPerInterval)
+        );
+      }
+    }
+
+    return Math.max(intervalWaitMs, bucketWaitMs);
+  }
+
+  /**
    * Returns the number of tokens remaining in the TokenBucket.
    * @returns The number of tokens remaining.
    */
