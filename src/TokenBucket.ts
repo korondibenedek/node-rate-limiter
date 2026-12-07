@@ -180,4 +180,50 @@ export class TokenBucket {
     this.content = Math.min(this.content + dripAmount, this.bucketSize);
     return Math.floor(this.content) > Math.floor(prevContent);
   }
+
+  /**
+   * Returns the number of milliseconds needed to wait before the requested
+   * number of tokens can be acquired (0 if available immediately).
+   * @param count The number of tokens to acquire.
+   * @returns The wait time in milliseconds.
+   */
+  getWaitTimeMs(count: number): number {
+    assertNonNegativeFinite(count, "count");
+
+    // Is this an infinite size bucket?
+    if (this.bucketSize === 0) {
+      return 0;
+    }
+
+    // Make sure the bucket can hold the requested number of tokens
+    if (count > this.bucketSize) {
+      throw new RangeError(`Requested tokens ${count} exceeds bucket size ${this.bucketSize}`);
+    }
+
+    if (count === 0) {
+      return 0;
+    }
+
+    let currentContent: number;
+    if (this.tokensPerInterval === 0) {
+      currentContent = this.bucketSize;
+    } else {
+      const now = getMilliseconds();
+      const deltaMs = Math.max(now - this.lastDrip, 0);
+      const dripAmount = deltaMs * (this.tokensPerInterval / this.interval);
+      currentContent = Math.min(this.content + dripAmount, this.bucketSize);
+    }
+
+    let waitMs = 0;
+    if (count > currentContent && this.tokensPerInterval > 0) {
+      waitMs = Math.ceil((count - currentContent) * (this.interval / this.tokensPerInterval));
+    }
+
+    if (this.parentBucket != undefined) {
+      const parentWaitMs = this.parentBucket.getWaitTimeMs(count);
+      return Math.max(waitMs, parentWaitMs);
+    }
+
+    return waitMs;
+  }
 }
