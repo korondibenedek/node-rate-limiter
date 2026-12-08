@@ -7,6 +7,7 @@ export type TokenBucketOpts = {
   tokensPerInterval: number;
   interval: Interval;
   parentBucket?: TokenBucket;
+  maxWaitMs?: number;
 };
 
 function assertNonNegativeFinite(value: number, name: string): void {
@@ -26,10 +27,20 @@ export class TokenBucket {
   parentBucket?: TokenBucket;
   content: number;
   lastDrip: number;
+  maxWaitMs?: number;
 
-  constructor({ bucketSize, tokensPerInterval, interval, parentBucket }: TokenBucketOpts) {
+  constructor({
+    bucketSize,
+    tokensPerInterval,
+    interval,
+    parentBucket,
+    maxWaitMs,
+  }: TokenBucketOpts) {
     assertNonNegativeFinite(bucketSize, "bucketSize");
     assertNonNegativeFinite(tokensPerInterval, "tokensPerInterval");
+    if (maxWaitMs !== undefined) {
+      assertNonNegativeFinite(maxWaitMs, "maxWaitMs");
+    }
 
     this.bucketSize = bucketSize;
     this.tokensPerInterval = tokensPerInterval;
@@ -64,6 +75,7 @@ export class TokenBucket {
     this.parentBucket = parentBucket;
     this.content = 0;
     this.lastDrip = getMilliseconds();
+    this.maxWaitMs = maxWaitMs;
   }
 
   /**
@@ -84,6 +96,13 @@ export class TokenBucket {
     // Make sure the bucket can hold the requested number of tokens
     if (count > this.bucketSize) {
       throw new Error(`Requested tokens ${count} exceeds bucket size ${this.bucketSize}`);
+    }
+
+    if (this.maxWaitMs !== undefined) {
+      const waitMs = this.getWaitTimeMs(count);
+      if (waitMs > this.maxWaitMs) {
+        throw new Error(`Wait time ${waitMs}ms exceeds maxWaitMs limit of ${this.maxWaitMs}ms`);
+      }
     }
 
     // Drip new tokens into this bucket
