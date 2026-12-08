@@ -6,6 +6,7 @@ export type RateLimiterOpts = {
   interval: Interval;
   fireImmediately?: boolean;
   maxBurst?: number;
+  maxWaitMs?: number;
 };
 
 function assertNonNegativeFinite(value: number, name: string): void {
@@ -27,14 +28,17 @@ function assertNonNegativeFinite(value: number, name: string): void {
  *  immediately when rate limiting is in effect (default is false).
  * @param options.maxBurst Maximum number of tokens that can be accumulated
  *  and removed in a burst (default is tokensPerInterval).
+ * @param options.maxWaitMs Optional. Maximum time in milliseconds to wait for
+ *  tokens in removeTokens before rejecting.
  */
 export class RateLimiter {
   tokenBucket: TokenBucket;
   curIntervalStart: number;
   tokensThisInterval: number;
   fireImmediately: boolean;
+  maxWaitMs?: number;
 
-  constructor({ tokensPerInterval, interval, fireImmediately, maxBurst }: RateLimiterOpts) {
+  constructor({ tokensPerInterval, interval, fireImmediately, maxBurst, maxWaitMs }: RateLimiterOpts) {
     assertNonNegativeFinite(tokensPerInterval, "tokensPerInterval");
 
     if (maxBurst !== undefined) {
@@ -44,6 +48,10 @@ export class RateLimiter {
           `maxBurst must be greater than or equal to tokensPerInterval (${tokensPerInterval}), got ${maxBurst}`
         );
       }
+    }
+
+    if (maxWaitMs !== undefined) {
+      assertNonNegativeFinite(maxWaitMs, "maxWaitMs");
     }
 
     const bucketSize = maxBurst ?? tokensPerInterval;
@@ -60,6 +68,7 @@ export class RateLimiter {
     this.curIntervalStart = getMilliseconds();
     this.tokensThisInterval = 0;
     this.fireImmediately = fireImmediately ?? false;
+    this.maxWaitMs = maxWaitMs;
   }
 
   /**
@@ -78,6 +87,15 @@ export class RateLimiter {
       throw new Error(
         `Requested tokens ${count} exceeds maximum tokens per interval ${this.tokenBucket.bucketSize}`
       );
+    }
+
+    if (this.maxWaitMs !== undefined) {
+      const waitTimeMs = this.getWaitTimeMs(count);
+      if (waitTimeMs > this.maxWaitMs) {
+        throw new Error(
+          `Wait time ${waitTimeMs}ms exceeds maxWaitMs limit (${this.maxWaitMs}ms)`
+        );
+      }
     }
 
     const now = getMilliseconds();
