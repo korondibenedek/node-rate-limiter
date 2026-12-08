@@ -173,7 +173,7 @@ export class TokenBucket {
 
   getWaitTimeMs(count: number){
     InputValidation(count);
-    InputValidation(count);
+    if(count === 0 || this.bucketSize === 0) return 0;
     if (count > this.bucketSize){
       throw new RangeError("Can't fit this many tokens into a bucket.")
     }
@@ -181,6 +181,6 @@ export class TokenBucket {
     if (count <= this.content){
       return 0;
     }
-    return (count - this.content) * (this.interval/this.tokensPerInterval);
+    return Math.ceil ( (count - this.content) * (this.interval/this.tokensPerInterval) );
   }
 }
