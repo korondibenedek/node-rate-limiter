@@ -12,6 +12,7 @@ export type RateLimiterOpts = {
   interval: Interval;
   fireImmediately?: boolean;
   maxBurst?: number;
+  maxWaitMs?: number;
 };
 
 /**
@@ -23,8 +24,15 @@ export class RateLimiter {
   curIntervalStart: number;
   tokensThisInterval: number;
   fireImmediately: boolean;
+  maxWaitMs?: number;
 
-  constructor({ tokensPerInterval, interval, fireImmediately, maxBurst }: RateLimiterOpts) {
+  constructor({
+    tokensPerInterval,
+    interval,
+    fireImmediately,
+    maxBurst,
+    maxWaitMs,
+  }: RateLimiterOpts) {
     assertNonNegativeFinite(tokensPerInterval, "tokensPerInterval");
 
     const bucketSize = maxBurst === undefined ? tokensPerInterval : maxBurst;
@@ -35,10 +43,15 @@ export class RateLimiter {
       );
     }
 
+    if (maxWaitMs !== undefined) {
+      assertNonNegativeFinite(maxWaitMs, "maxWaitMs");
+    }
+
     this.tokenBucket = new TokenBucket({
       bucketSize,
       tokensPerInterval,
       interval,
+      maxWaitMs,
     });
 
     // Fill the token bucket to start
@@ -47,6 +60,7 @@ export class RateLimiter {
     this.curIntervalStart = getMilliseconds();
     this.tokensThisInterval = 0;
     this.fireImmediately = fireImmediately ?? false;
+    this.maxWaitMs = maxWaitMs;
   }
 
   /**
@@ -65,6 +79,13 @@ export class RateLimiter {
       throw new Error(
         `Requested tokens ${count} exceeds maximum tokens per interval ${this.tokenBucket.bucketSize}`
       );
+    }
+
+    if (this.maxWaitMs !== undefined) {
+      const waitMs = this.getWaitTimeMs(count);
+      if (waitMs > this.maxWaitMs) {
+        throw new Error(`Wait time ${waitMs}ms exceeds maxWaitMs ${this.maxWaitMs}ms`);
+      }
     }
 
     const now = getMilliseconds();
