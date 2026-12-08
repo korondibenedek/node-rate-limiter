@@ -7,6 +7,7 @@ export type TokenBucketOpts = {
   tokensPerInterval: number;
   interval: Interval;
   parentBucket?: TokenBucket;
+  maxWaitMs?: number;
 };
 
 function assertValidNonNegativeNumber(value: number, name: string): void {
@@ -28,18 +29,30 @@ function assertValidNonNegativeNumber(value: number, name: string): void {
  *  one of the following strings: 'second', 'minute', 'hour', day'.
  * @param options.parentBucket Optional. A token bucket that will act as
  *  the parent of this bucket.
+ * @param options.maxWaitMs Optional. Maximum number of milliseconds to wait
+ *  in removeTokens before rejecting immediately with a wait-limit error.
  */
 export class TokenBucket {
   bucketSize: number;
   tokensPerInterval: number;
   interval: number;
   parentBucket?: TokenBucket;
+  maxWaitMs?: number;
   content: number;
   lastDrip: number;
 
-  constructor({ bucketSize, tokensPerInterval, interval, parentBucket }: TokenBucketOpts) {
+  constructor({
+    bucketSize,
+    tokensPerInterval,
+    interval,
+    parentBucket,
+    maxWaitMs,
+  }: TokenBucketOpts) {
     assertValidNonNegativeNumber(bucketSize, "bucketSize");
     assertValidNonNegativeNumber(tokensPerInterval, "tokensPerInterval");
+    if (maxWaitMs !== undefined) {
+      assertValidNonNegativeNumber(maxWaitMs, "maxWaitMs");
+    }
 
     this.bucketSize = bucketSize;
     this.tokensPerInterval = tokensPerInterval;
@@ -72,6 +85,7 @@ export class TokenBucket {
     }
 
     this.parentBucket = parentBucket;
+    this.maxWaitMs = maxWaitMs;
     this.content = 0;
     this.lastDrip = getMilliseconds();
   }
@@ -94,6 +108,13 @@ export class TokenBucket {
     // Make sure the bucket can hold the requested number of tokens
     if (count > this.bucketSize) {
       throw new Error(`Requested tokens ${count} exceeds bucket size ${this.bucketSize}`);
+    }
+
+    if (this.maxWaitMs !== undefined) {
+      const waitMs = this.getWaitTimeMs(count);
+      if (waitMs > this.maxWaitMs) {
+        throw new Error(`Wait time ${waitMs}ms exceeds maxWaitMs (${this.maxWaitMs}ms)`);
+      }
     }
 
     // Drip new tokens into this bucket
